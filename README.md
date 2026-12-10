@@ -16,13 +16,13 @@ The caller configures the build (context, Dockerfile, platforms, build args) in 
 
 #### Bake file
 
-The target must inherit from `docker-metadata-action`. Declare that target empty so `docker buildx bake` also works locally, where the workflow's tags and labels are absent:
+The target must inherit from `docker-metadata-action`. Declare that target empty so `docker buildx bake` also works locally, where the workflow's tags and labels are absent. Naming the build target `default` lets a plain `docker buildx bake` build it:
 
 ```hcl
 // docker-bake.hcl
 target "docker-metadata-action" {}
 
-target "image" {
+target "default" {
   inherits   = ["docker-metadata-action"]
   context    = "."
   dockerfile = "Dockerfile"
@@ -37,7 +37,7 @@ target "image" {
 | `image` | yes | — | Fully-qualified GHCR image name (e.g. `ghcr.io/axolotlcloud/jita`) |
 | `ref` | yes | — | Git ref or tag to check out in the caller repository |
 | `files` | no | `docker-bake.hcl` | Newline-separated bake definition files in the caller repository |
-| `target` | no | `image` | Bake target to build; it must inherit from `docker-metadata-action` |
+| `target` | no | `default` | Bake target to build; it must inherit from `docker-metadata-action` |
 | `tags` | no | `""` | Newline-separated tag rules passed to `docker/metadata-action` |
 | `tag_name` | no | `""` | Optional semver tag (e.g. `v1.2.3`) used to generate `{{version}}` and `{{major}}.{{minor}}` tags |
 

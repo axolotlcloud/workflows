@@ -20,7 +20,7 @@ on:
         description: Bake target to build; it must inherit from docker-metadata-action
         required: false
         type: string
-        default: image
+        default: default
       tags:
         description: Newline-separated tag rules passed to docker/metadata-action
         required: false
