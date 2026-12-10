@@ -40,3 +40,13 @@ jobs:
         with:
           advanced-security: false
           annotations: true
+
+  request-release:
+    name: Request release
+    needs: lint
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions: {}
+    # actionlint 1.7.12 rejects the $/ self-repository syntax (rhysd/actionlint#711).
+    uses: ./.github/workflows/request-release.yaml # zizmor: ignore[self-repository]
+    secrets:
+      RELEASE_TRIGGER_APP_PRIVATE_KEY: ${{ secrets.RELEASE_TRIGGER_APP_PRIVATE_KEY }}

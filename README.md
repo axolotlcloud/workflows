@@ -1,10 +1,10 @@
 # workflows
 
-Reusable GitHub Actions workflows shared by Axolotl Cloud repositories to build and attest release artifacts.
+Reusable GitHub Actions workflows shared by Axolotl Cloud repositories to build and attest release artifacts and to request releases.
 
-Each workflow runs signing in a separate `attest` job that holds `id-token: write` and `attestations: write` but never checks out or executes caller code. Because the `build` job has no `id-token` permission, a compromised build step or dependency cannot mint an OIDC token to sign an arbitrary artifact.
+Each build workflow runs signing in a separate `attest` job that holds `id-token: write` and `attestations: write` but never checks out or executes caller code. Because the `build` job has no `id-token` permission, a compromised build step or dependency cannot mint an OIDC token to sign an arbitrary artifact.
 
-`GITHUB_TOKEN` is automatically available inside called workflows with the permissions granted by the caller job, so callers do not need a `secrets:` block.
+`GITHUB_TOKEN` is automatically available inside called workflows with the permissions granted by the caller job, so callers of the build workflows do not need a `secrets:` block.
 
 ## Workflows
 
@@ -129,6 +129,30 @@ jobs:
       name: jita
 ```
 
+### `request-release.yaml`
+
+Asks [axolotlcloud/releases](https://github.com/axolotlcloud/releases) to run release-please for the calling repository. It mints a token from the `axolotl-release-trigger` GitHub App, scoped to `axolotlcloud/releases` with `contents: write`, and sends a `repository_dispatch` event (`event_type: release-please`, `client_payload: {"repo": "<owner>/<name>"}`). The calling repository must be listed in that repository's `repos.yaml`.
+
+It takes no inputs and needs no permissions on the caller job. It reads the org variable `RELEASE_TRIGGER_APP_CLIENT_ID` and needs the trigger app's private key passed as a secret.
+
+#### Secrets
+
+| Secret | Required | Description |
+| --- | --- | --- |
+| `RELEASE_TRIGGER_APP_PRIVATE_KEY` | yes | Private key of the `axolotl-release-trigger` GitHub App |
+
+#### Caller example
+
+```yaml
+jobs:
+  request-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions: {}
+    uses: axolotlcloud/workflows/.github/workflows/request-release.yaml@<sha> # vX
+    secrets:
+      RELEASE_TRIGGER_APP_PRIVATE_KEY: ${{ secrets.RELEASE_TRIGGER_APP_PRIVATE_KEY }}
+```
+
 ## Verifying attestations
 
 Verify artifacts with the [GitHub CLI](https://cli.github.com/), matching the specific signer workflow in this repository:
@@ -157,6 +181,16 @@ To accept attestations signed by any workflow in this repository instead of nami
 gh attestation verify oci://ghcr.io/axolotlcloud/<repo>@sha256:<digest> \
   --repo axolotlcloud/<repo> \
   --signer-repo axolotlcloud/workflows
+```
+
+## Releases
+
+[axolotlcloud/releases](https://github.com/axolotlcloud/releases) runs [release-please](https://github.com/googleapis/release-please) for this repository from the Conventional Commits on `main`, using this repository's `release-please-config.json` and `.release-please-manifest.json`. After each push to `main`, the `request-release` job asks it to open or update a release pull request that bumps the version and updates `CHANGELOG.md`. Merging that pull request tags `vX.Y.Z` and publishes a GitHub release. Nobody tags by hand.
+
+Callers pin each workflow by full commit SHA, with the release tag as a comment, so Dependabot can update the pin and the comment together:
+
+```yaml
+uses: axolotlcloud/workflows/.github/workflows/container-image.yaml@<full commit SHA> # v1.0.0
 ```
 
 ## License
