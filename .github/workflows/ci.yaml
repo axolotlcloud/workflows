@@ -40,3 +40,43 @@ jobs:
         with:
           advanced-security: false
           annotations: true
+
+  release-please:
+    name: Release
+    needs: lint
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The release app's key is an environment secret limited to main.
+    environment: release
+    concurrency:
+      group: release-please
+      cancel-in-progress: false
+    permissions:
+      contents: write # update the release branch and create the release
+      pull-requests: write # open, update, and label the release pull request
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+
+      # A token from the release app lets checks run on the release pull
+      # request and lets the release tag pass the release-tags ruleset. Without
+      # the app, release-please falls back to the GITHUB_TOKEN.
+      - name: Create release app token
+        id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Run release-please
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
