@@ -1,0 +1,175 @@
+name: container-image
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Fully-qualified GHCR image name (e.g. ghcr.io/axolotlcloud/jita)
+        required: true
+        type: string
+      ref:
+        description: Git ref or tag to check out in the caller repository
+        required: true
+        type: string
+      platforms:
+        description: Comma-separated target platforms for Buildx
+        required: false
+        type: string
+        default: linux/amd64,linux/arm64
+      context:
+        description: Docker build context path
+        required: false
+        type: string
+        default: .
+      tags:
+        description: Newline-separated tag rules passed to docker/metadata-action
+        required: false
+        type: string
+        default: ""
+      tag_name:
+        description: Optional semver tag (e.g. v1.2.3) used to generate version and major.minor tags
+        required: false
+        type: string
+        default: ""
+    outputs:
+      digest:
+        description: Multi-arch container image digest
+        value: ${{ jobs.build.outputs.digest }}
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build and push image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push the container image to GHCR
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      # Docker Buildx and QEMU require the Docker daemon, so sudo/containers remain enabled here.
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout caller repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve metadata tag rules
+        id: tag-rules
+        env:
+          INPUT_TAGS: ${{ inputs.tags }}
+          INPUT_TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          if [ -z "$INPUT_TAGS" ] && [ -z "$INPUT_TAG_NAME" ]; then
+            echo "::error::At least one of inputs.tags or inputs.tag_name must be provided."
+            exit 1
+          fi
+          delimiter="EOF_$(openssl rand -hex 16)"
+          {
+            echo "tags<<${delimiter}"
+            if [ -n "$INPUT_TAGS" ]; then
+              printf '%s\n' "$INPUT_TAGS"
+            fi
+            if [ -n "$INPUT_TAG_NAME" ]; then
+              printf 'type=semver,pattern={{version}},value=%s\n' "$INPUT_TAG_NAME"
+              printf 'type=semver,pattern={{major}}.{{minor}},value=%s\n' "$INPUT_TAG_NAME"
+            fi
+            echo "${delimiter}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ inputs.image }}
+          flavor: latest=false
+          tags: ${{ steps.tag-rules.outputs.tags }}
+
+      # No build cache: release images build from a clean state.
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ inputs.context }}
+          platforms: ${{ inputs.platforms }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  attest:
+    name: Attest image
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # request a Sigstore signing certificate
+      attestations: write # publish build provenance and SBOM attestations
+      packages: write # read the pushed image and push attestations to GHCR
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          disable-sudo-and-containers: true
+
+      # actions/attest reads ~/.docker/config.json when pushing attestations to
+      # an OCI registry. Write the file directly instead of invoking docker login,
+      # since harden-runner purges Docker under disable-sudo-and-containers.
+      - name: Configure GHCR credentials
+        env:
+          REGISTRY: ghcr.io
+          USERNAME: ${{ github.actor }}
+          PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          umask 077
+          mkdir -p "$HOME/.docker"
+          printf '%s:%s' "$USERNAME" "$PASSWORD" \
+            | base64 -w0 \
+            | jq -Rs --arg reg "$REGISTRY" '{auths: {($reg): {auth: .}}}' \
+            > "$HOME/.docker/config.json"
+
+      - name: Generate image SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ inputs.image }}@${{ needs.build.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Attest image build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ inputs.image }}
+          subject-digest: ${{ needs.build.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest image SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ inputs.image }}
+          subject-digest: ${{ needs.build.outputs.digest }}
+          sbom-path: sbom.spdx.json
+          push-to-registry: true
+          create-storage-record: false
