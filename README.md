@@ -135,6 +135,16 @@ gh attestation verify oci://ghcr.io/axolotlcloud/<repo>@sha256:<digest> \
   --signer-repo axolotlcloud/workflows
 ```
 
+## Releases
+
+[release-please](https://github.com/googleapis/release-please) cuts releases from the Conventional Commits on `main`. After each push to `main` it opens or updates a release pull request that bumps the version and updates `CHANGELOG.md`. Merging that pull request tags `vX.Y.Z` and publishes a GitHub release. Nobody tags by hand.
+
+Callers pin each workflow by full commit SHA, with the release tag as a comment, so Dependabot can update the pin and the comment together:
+
+```yaml
+uses: axolotlcloud/workflows/.github/workflows/container-image.yaml@<full commit SHA> # v1.0.0
+```
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
