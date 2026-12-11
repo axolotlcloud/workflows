@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/axolotlcloud/workflows/compare/v1.0.0...v1.0.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* require a full commit sha as ref ([#5](https://github.com/axolotlcloud/workflows/issues/5)) ([713c8cf](https://github.com/axolotlcloud/workflows/commit/713c8cf280788bee3075a0ea36b212d73115048f))
+
 ## 1.0.0 (2026-12-10)
 
 
