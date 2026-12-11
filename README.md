@@ -75,7 +75,7 @@ jobs:
       id-token: write
       attestations: write
       artifact-metadata: write
-    uses: axolotlcloud/workflows/.github/workflows/container-image.yaml@<sha> # vX
+    uses: axolotlcloud/workflows/.github/workflows/container-image.yaml@ee2d24ada702e522cad29c2e8d28fd22ed03bea4 # v1.0.0
     with:
       image: ghcr.io/axolotlcloud/jita
       ref: ${{ needs.release-please.outputs.tag_name }}
@@ -122,7 +122,7 @@ jobs:
       contents: read
       id-token: write
       attestations: write
-    uses: axolotlcloud/workflows/.github/workflows/go-binaries.yaml@<sha> # vX
+    uses: axolotlcloud/workflows/.github/workflows/go-binaries.yaml@ee2d24ada702e522cad29c2e8d28fd22ed03bea4 # v1.0.0
     with:
       ref: ${{ needs.release-please.outputs.tag_name }}
       package: ./cmd/jita
@@ -148,7 +148,7 @@ jobs:
   request-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions: {}
-    uses: axolotlcloud/workflows/.github/workflows/request-release.yaml@<sha> # vX
+    uses: axolotlcloud/workflows/.github/workflows/request-release.yaml@ee2d24ada702e522cad29c2e8d28fd22ed03bea4 # v1.0.0
     secrets:
       RELEASE_TRIGGER_APP_PRIVATE_KEY: ${{ secrets.RELEASE_TRIGGER_APP_PRIVATE_KEY }}
 ```
