@@ -35,13 +35,13 @@ target "default" {
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
 | `image` | yes | — | Fully-qualified GHCR image name (e.g. `ghcr.io/axolotlcloud/jita`) |
-| `ref` | yes | — | Git ref or tag to check out in the caller repository |
+| `ref` | yes | — | Full 40-character commit SHA to check out in the caller repository |
 | `files` | no | `docker-bake.hcl` | Newline-separated bake definition files in the caller repository |
 | `target` | no | `default` | Bake target to build; it must inherit from `docker-metadata-action` |
 | `tags` | no | `""` | Newline-separated tag rules passed to `docker/metadata-action` |
 | `tag_name` | no | `""` | Optional semver tag (e.g. `v1.2.3`) used to generate `{{version}}` and `{{major}}.{{minor}}` tags |
 
-At least one of `tags` or `tag_name` must be provided. Platforms and the build context come from the bake file; there are no inputs to override them.
+`ref` must be a full commit SHA; the build fails on a branch or tag name, because `actions/checkout` resolves a bare name as a branch before a tag. At least one of `tags` or `tag_name` must be provided. Platforms and the build context come from the bake file; there are no inputs to override them.
 
 #### Outputs
 
@@ -78,7 +78,7 @@ jobs:
     uses: axolotlcloud/workflows/.github/workflows/container-image.yaml@<sha> # vX
     with:
       image: ghcr.io/axolotlcloud/jita
-      ref: ${{ needs.release-please.outputs.tag_name }}
+      ref: ${{ needs.release-please.outputs.sha }}
       tag_name: ${{ needs.release-please.outputs.tag_name }}
 ```
 
@@ -90,11 +90,13 @@ Cross-compiles static Go binaries (`CGO_ENABLED=0`, `-trimpath`, `-ldflags="-s -
 
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
-| `ref` | yes | — | Git ref or tag to check out in the caller repository |
+| `ref` | yes | — | Full 40-character commit SHA to check out in the caller repository |
 | `package` | yes | — | Go package path to build (e.g. `./cmd/jita`) |
 | `name` | yes | — | Binary filename prefix (outputs `<name>-<os>-<arch>`) |
 | `platforms` | no | `linux/amd64 linux/arm64 darwin/amd64 darwin/arm64` | Space-separated `GOOS/GOARCH` targets |
 | `go-version-file` | no | `go.mod` | Path to `go.mod` or `go.work` specifying the Go version |
+
+`ref` must be a full commit SHA, as for `container-image.yaml`.
 
 #### Outputs
 
@@ -124,7 +126,7 @@ jobs:
       attestations: write
     uses: axolotlcloud/workflows/.github/workflows/go-binaries.yaml@<sha> # vX
     with:
-      ref: ${{ needs.release-please.outputs.tag_name }}
+      ref: ${{ needs.release-please.outputs.sha }}
       package: ./cmd/jita
       name: jita
 ```

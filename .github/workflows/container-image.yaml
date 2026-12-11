@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       ref:
-        description: Git ref or tag to check out in the caller repository
+        description: Full 40-character commit SHA to check out in the caller repository
         required: true
         type: string
       files:
@@ -38,6 +38,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     name: Build and push image
@@ -63,6 +67,17 @@ jobs:
         run: |
           if [[ ! "$INPUT_TARGET" =~ ^[A-Za-z0-9_-]+$ ]]; then
             echo "::error::inputs.target must contain only letters, digits, underscores, and hyphens."
+            exit 1
+          fi
+
+      # actions/checkout resolves a bare tag name as a branch of the same name
+      # first, so only a full commit SHA pins what gets built.
+      - name: Validate ref input
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          if [[ ! "$INPUT_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::inputs.ref must be a full 40-character commit SHA, not a branch or tag name."
             exit 1
           fi
 

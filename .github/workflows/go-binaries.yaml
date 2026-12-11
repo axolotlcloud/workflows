@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       ref:
-        description: Git ref or tag to check out in the caller repository
+        description: Full 40-character commit SHA to check out in the caller repository
         required: true
         type: string
       package:
@@ -32,6 +32,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     name: Build binaries
@@ -46,6 +50,17 @@ jobs:
         with:
           egress-policy: audit
           disable-sudo-and-containers: true
+
+      # actions/checkout resolves a bare tag name as a branch of the same name
+      # first, so only a full commit SHA pins what gets built.
+      - name: Validate ref input
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          if [[ ! "$INPUT_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::inputs.ref must be a full 40-character commit SHA, not a branch or tag name."
+            exit 1
+          fi
 
       - name: Checkout caller repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
